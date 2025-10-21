@@ -3,7 +3,7 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(__file__))
 
-from app.agent import solve_problem, parse_test_cases
+from app.core.agent import solve_problem, parse_test_cases
 
 def evaluate(eval_set_path: str = "eval_set.json"):
     with open(eval_set_path, "r") as f:

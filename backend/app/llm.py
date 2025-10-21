@@ -4,7 +4,7 @@ from dotenv import load_dotenv
 from openai import OpenAI
 
 # ---------------------------------------------------------------------
-# Load API key and model from .env
+# Load environment variables (.env)
 # ---------------------------------------------------------------------
 load_dotenv()
 
@@ -12,7 +12,7 @@ client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
 MODEL = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
 
 # ---------------------------------------------------------------------
-# Default system prompt (base safety)
+# Default system prompt (fallback if no prompt_template.txt found)
 # ---------------------------------------------------------------------
 DEFAULT_SYSTEM = (
     "You are a careful Python assistant. Return ONLY valid Python code for a single file.\n"
@@ -26,19 +26,22 @@ DEFAULT_SYSTEM = (
     "Do not include explanations, markdown, or text—return pure Python code."
 )
 
+# ---------------------------------------------------------------------
+# Load prompt_template.txt if available
+# ---------------------------------------------------------------------
 PROMPT_TEMPLATE_PATH = os.path.join(os.path.dirname(__file__), "..", "prompt_template.txt")
 
-# ---------------------------------------------------------------------
-# Helper to load optional prompt template
-# ---------------------------------------------------------------------
 def _load_system_prompt() -> str:
     if os.path.exists(PROMPT_TEMPLATE_PATH):
         with open(PROMPT_TEMPLATE_PATH, "r", encoding="utf-8") as f:
-            return f.read()
+            prompt = f.read().strip()
+        print(f"[LLM] Using system prompt from: {PROMPT_TEMPLATE_PATH}")
+        return prompt
+    print("[LLM] Using built-in default system prompt.")
     return DEFAULT_SYSTEM
 
 # ---------------------------------------------------------------------
-# Build chat messages for OpenAI
+# Build messages for OpenAI chat model
 # ---------------------------------------------------------------------
 def build_messages(problem_text: str, examples: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, str]]:
     system = _load_system_prompt()
@@ -46,15 +49,15 @@ def build_messages(problem_text: str, examples: Optional[List[Dict[str, Any]]] =
 {problem_text}
 
 Guidelines:
-- Write a function named `solve` whose parameters match the test-case arguments exactly.
+- Write a function named `solve` whose parameters exactly match the inputs of each test case.
 - For test case input like ["hello"], treat the argument as a single string, not a list of strings.
 - Do NOT index into parameters unless the problem explicitly requires it.
-- Return the reversed string using slicing, e.g. s[::-1].
 - Return the result directly (no prints).
-
+- The runner will call your function as solve(*args).
+- Use only Python stdlib and avoid any external dependencies.
 """
     if examples:
-        user += "Test Cases (examples):\n"
+        user += "\nTest Cases (examples):\n"
         for ex in examples[:5]:
             user += f"- inputs={ex['inputs']}, expected={ex['expected']}\n"
 
@@ -64,7 +67,7 @@ Guidelines:
     ]
 
 # ---------------------------------------------------------------------
-# Core call to OpenAI
+# Core function to call the OpenAI model
 # ---------------------------------------------------------------------
 def call_llm(problem_text: str, examples: Optional[List[Dict[str, Any]]] = None) -> str:
     messages = build_messages(problem_text, examples)
@@ -78,14 +81,14 @@ def call_llm(problem_text: str, examples: Optional[List[Dict[str, Any]]] = None)
     return _extract_code(content)
 
 # ---------------------------------------------------------------------
-# Extract code from response
+# Extract Python code from the LLM output
 # ---------------------------------------------------------------------
 def _extract_code(text: str) -> str:
     t = text.strip()
     if "```" in t:
         parts = t.split("```")
         for i, p in enumerate(parts):
-            if i % 2 == 1:
+            if i % 2 == 1:  # inside a code block
                 lines = p.strip().split("\n")
                 if lines and lines[0].strip().lower().startswith("python"):
                     return "\n".join(lines[1:]).strip()

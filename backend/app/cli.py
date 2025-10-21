@@ -1,7 +1,7 @@
 import argparse
 import json
 import sys
-from .agent import solve_problem, parse_test_cases
+from .core.agent import solve_problem, parse_test_cases
 
 def main():
     parser = argparse.ArgumentParser(description="Code-Solver Agent CLI")
